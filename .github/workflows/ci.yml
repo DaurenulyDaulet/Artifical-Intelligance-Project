@@ -1,0 +1,24 @@
+name: lab
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: pip install -r requirements.txt pytest ruff pip-audit
+      - run: ruff check . && python -m pytest -q
+      - run: cd ui && npm ci && npx tsc && npx vite build
+      - run: docker compose build runner dashboard
+      - run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:latest git /repo
+      - run: pip-audit -r requirements.txt
+      - run: cd ui && npm audit --audit-level=high

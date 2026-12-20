@@ -76,7 +76,9 @@ function App() {
       connect(false);
     }
   };
+  const [llm,provider]=useState(false)
   useEffect(() => {
+    fetch("/api/health").then(r=>r.json()).then(x=>provider(x.llm)).catch(()=>provider(false))
     refresh();
     let t = setInterval(refresh, 1500);
     return () => clearInterval(t);
@@ -150,9 +152,13 @@ function App() {
           checked={opts.generate}
           onChange={(e) => change({ ...opts, generate: e.target.checked })}
         />{" "}
-        Generate regression tests from templates
+        Generate regression tests
       </label>
-      <p>1 mutation per demo · 64 processes · LLM disabled</p>
+      <label>Generation mode　<select disabled={!opts.generate} value={opts.mode||"template"} onChange={e=>change({...opts,mode:e.target.value})}>
+        <option value="template">Template</option>
+        <option value="llm" disabled={!llm}>LLM-assisted template</option>
+      </select></label>
+      <p>1 mutation per demo · 64 processes · LLM {llm?"configured":"disabled"}</p>
     </section>
   );
   return (

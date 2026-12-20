@@ -9,7 +9,7 @@ def inspect_source(src, path):
     try:
         tree = ast.parse(src)
     except (SyntaxError, ValueError, RecursionError):
-        return [dict(file=path, unsupported="Invalid Python")]
+        return [{"file": path, "unsupported": "Invalid Python"}]
     rows = []
     for f in ast.walk(tree):
         if not isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -44,17 +44,17 @@ def inspect_source(src, path):
                     and isinstance(arg.comparators[0], ast.Name)
                 )
                 rows.append(
-                    dict(
-                        file=path,
-                        function=f.name,
-                        line=arg.lineno,
-                        query=call.func.attr,
-                        condition=ast.get_source_segment(src, arg)[:250],
-                        confidence="high" if ok else "unsupported",
-                        mutation="inventory only",
-                    )
+                    {
+                        "file": path,
+                        "function": f.name,
+                        "line": arg.lineno,
+                        "query": call.func.attr,
+                        "condition": ast.get_source_segment(src, arg)[:250],
+                        "confidence": "high" if ok else "unsupported",
+                        "mutation": "inventory only",
+                    }
                 )
-    return rows or [dict(file=path, unsupported="No recognized tenant predicate")]
+    return rows or [{"file": path, "unsupported": "No recognized tenant predicate"}]
 
 
 def inventory(blob):

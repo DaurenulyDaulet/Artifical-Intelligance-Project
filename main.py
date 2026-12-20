@@ -3,14 +3,16 @@ import json
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from core.generation import configured
 from core.pipeline import analyze
 from core.source import inventory
 
@@ -32,6 +34,7 @@ class Options(BaseModel):
     memory: int = Field(512, ge=320, le=1024)
     cpu: float = Field(1, ge=0.5, le=2)
     generate: bool = True
+    mode: Literal["template", "llm"] = "template"
 
 
 def save(job):
@@ -50,13 +53,13 @@ for file in store.glob("*.json"):
 
 
 def new(name):
-    return dict(
-        id=uuid.uuid4().hex,
-        project=name,
-        created=datetime.now(timezone.utc).isoformat(),
-        status="pending",
-        events=[],
-    )
+    return {
+        "id": uuid.uuid4().hex,
+        "project": name,
+        "created": datetime.now(UTC).isoformat(),
+        "status": "pending",
+        "events": [],
+    }
 
 
 def worker(job, opts, stop):
@@ -75,7 +78,7 @@ def worker(job, opts, stop):
             job.update(status="completed", report=report)
     except InterruptedError:
         job["status"] = "cancelled"
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - record all failures at the job boundary
         job.update(
             status="failed",
             error=f"{type(exc).__name__} · Check Docker and runner image",
@@ -101,7 +104,7 @@ async def local(request: Request, next_call):
 
 @app.get("/api/health")
 def health():
-    return dict(status="ok", generator="template", llm=False)
+    return {"status": "ok", "generator": "template", "llm": configured()}
 
 
 @app.get("/api/demos")
@@ -121,6 +124,8 @@ def history():
 
 @app.post("/api/jobs", status_code=202)
 def create(opts: Options):
+    if opts.generate and opts.mode == "llm" and not configured():
+        raise HTTPException(422, "LLM provider disabled")
     with lock:
         if len(active) >= 4:
             raise HTTPException(429, "Queue full")
@@ -141,13 +146,13 @@ async def upload(request: Request):
         data.extend(chunk)
     try:
         rows = inventory(data)
-    except Exception:
+    except Exception:  # noqa: BLE001 - malformed archives must fail closed
         raise HTTPException(400, "Invalid or unsupported Python archive")
     job = new("ZIP inventory")
     job.update(
         status="completed",
         events=["Static analysis"],
-        report=dict(scope="Static inventory only", inventory=rows, score=None),
+        report={"scope": "Static inventory only", "inventory": rows, "score": None},
     )
     with lock:
         save(job)

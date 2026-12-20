@@ -1,0 +1,9 @@
+*
+!main.py
+!requirements.txt
+!demo
+!core
+!ui
+ui/node_modules
+ui/dist
+**/__pycache__

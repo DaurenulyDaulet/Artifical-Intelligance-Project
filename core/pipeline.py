@@ -2,6 +2,8 @@ import ast
 import difflib
 import hashlib
 from pathlib import Path
+
+from . import generation
 from .runner import run
 from .source import inspect_source
 
@@ -31,15 +33,15 @@ def analyze(opts, cancel, event):
     src = (DEMO / "app.py").read_text()
     suite = (DEMO / (opts.project + ".py")).read_text()
     row = inspect_source(src, "app.py")[0]
-    report = dict(
-        scope="Synthetic document reads only",
-        score=None,
-        classification="INCONCLUSIVE",
-        candidate=row,
-        validated=False,
-        limitations="One synthetic predicate. Coverage does not establish application security.",
-        recommendation="Review execution evidence and environment before interpreting results.",
-    )
+    report = {
+        "scope": "Synthetic document reads only",
+        "score": None,
+        "classification": "INCONCLUSIVE",
+        "candidate": row,
+        "validated": False,
+        "limitations": "One synthetic predicate. Coverage does not establish application security.",
+        "recommendation": "Review execution evidence and environment before interpreting results.",
+    }
     event("Baseline")
     base = report["baseline"] = run(src, suite, opts, cancel)
     if base["status"] != "PASS":
@@ -83,13 +85,28 @@ def analyze(opts, cancel, event):
         report["recommendation"] = "Assert that tenant 1 cannot read document 22."
         if opts.generate:
             event("Regression generation")
-            test = regression()
+            if opts.mode == "llm":
+                try:
+                    test = generation.regression(generation.plan())
+                except (
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    IndexError,
+                    generation.httpx.HTTPError,
+                ):
+                    report["generation_error"] = (
+                        "Provider unavailable or invalid plan. No test validated."
+                    )
+                    return report
+            else:
+                test = regression()
             event("Validation · original")
             a = run(src, test, opts, cancel)
             event("Validation · variant")
             b = run(variant, test, opts, cancel)
             report.update(
-                generator="template",
+                generator="LLM-assisted template" if opts.mode == "llm" else "template",
                 validation=[a, b],
                 validated=a["status"] == "PASS" and b["status"] == "BOUNDARY",
                 test=test,

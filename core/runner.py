@@ -1,6 +1,6 @@
-import subprocess
 import json
 import re
+import subprocess
 import time
 import uuid
 
@@ -48,11 +48,14 @@ def run(src, suite, opts, cancel):
                 if cancel.is_set():
                     raise InterruptedError
                 if time.monotonic() - start > opts.timeout:
-                    return dict(status="TIMEOUT", duration=opts.timeout, exit=None)
+                    return {"status": "TIMEOUT", "duration": opts.timeout, "exit": None}
     finally:
         if proc.poll() is None:
             subprocess.run(
-                ["docker", "rm", "-f", name], capture_output=True, timeout=10
+                ["docker", "rm", "-f", name],
+                check=False,
+                capture_output=True,
+                timeout=10,
             )
             proc.kill()
             proc.wait()
@@ -69,7 +72,7 @@ def run(src, suite, opts, cancel):
         proc.returncode == 1
         and counts["failed"] == 1
         and not counts["error"]
-        and "E       AssertionError: TENANT_BOUNDARY" in out
+        and re.search(r"(?m)^E\s+AssertionError: TENANT_BOUNDARY$", out)
     ):
         status = "BOUNDARY"
     return dict(
